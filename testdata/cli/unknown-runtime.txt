@@ -1,0 +1,10 @@
+Unknown command: 'frobnicate', but maybe one of the following ones is a better match:
+  disable frontend <frontend>             : temporarily disable specific frontend
+  echo <text>                             : print text to the output
+  enable frontend <frontend>              : re-enable specific frontend
+  operator                                : lower the level of the current CLI session to operator
+  trace [<module>|0] [cmd [args...]]      : manage live tracing (empty to list, 0 to stop all)
+  help [<command>]                        : list matching or all commands
+  prompt [help | n | i | p | timed ]*     : toggle interactive mode with prompt
+  quit                                    : disconnect
+

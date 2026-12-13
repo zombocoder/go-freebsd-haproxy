@@ -1,0 +1,10 @@
+Unknown command: 'frobnicate', but maybe one of the following ones is a better match:
+  @master                                 : send a command to the master process
+  echo <text>                             : print text to the output
+  operator                                : lower the level of the current CLI session to operator
+  reload                                  : achieve a soft-reload (-sf) of haproxy
+  user                                    : lower the level of the current CLI session to user
+  help [<command>]                        : list matching or all commands
+  prompt [help | n | i | p | timed ]*     : toggle interactive mode with prompt
+  quit                                    : disconnect
+

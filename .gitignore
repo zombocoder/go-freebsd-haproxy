@@ -1,0 +1,4 @@
+*.test
+coverage.out
+/haproxyctl
+/cmd/haproxyctl/haproxyctl

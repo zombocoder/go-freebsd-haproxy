@@ -1,0 +1,32 @@
+name: Feature request
+description: Suggest an API improvement or a new HAProxy feature in the model
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you want to do?
+      description: The task you are trying to accomplish and why the current API does not cover it.
+    validations:
+      required: true
+
+  - type: textarea
+    id: node
+    attributes:
+      label: HAProxy directives and evidence
+      description: The HAProxy directives the feature needs, the HAProxy versions that have them (configuration manual section), and how a live test can show it works.
+      render: shell
+
+  - type: textarea
+    id: api
+    attributes:
+      label: Proposed API
+      description: How would you like to call it from Go? Rough sketches are fine.
+      render: go
+
+  - type: checkboxes
+    id: contribute
+    attributes:
+      label: Contribution
+      options:
+        - label: I would like to implement this myself

@@ -1,0 +1,11 @@
+Success=0
+--
+[NOTICE]   (14053) : Initializing new worker (14082)
+[NOTICE]   (14082) : haproxy version is 3.4.4-7f03ae6
+[NOTICE]   (14082) : path to executable is /usr/local/sbin/haproxy
+[ALERT]    (14082) : Binding [/tmp/cap.cfg:54] for frontend tcp: protocol tcpv4: cannot bind socket (Can't assign requested address) for [192.0.2.99:9000].
+[ALERT]    (14082) : [haproxy.main()] Some protocols failed to start their listeners! Exiting.
+[NOTICE]   (14053) : haproxy version is 3.4.4-7f03ae6
+[NOTICE]   (14053) : path to executable is /usr/local/sbin/haproxy
+[WARNING]  (14053) : Failed to load worker (14082) exited with code 1 (Exit)
+

@@ -1,0 +1,8 @@
+Success=1
+--
+[NOTICE]   (14053) : Initializing new worker (14060)
+[NOTICE]   (14053) : Loading success.
+[NOTICE]   (14053) : haproxy version is 3.4.4-7f03ae6
+[NOTICE]   (14053) : path to executable is /usr/local/sbin/haproxy
+[WARNING]  (14053) : Former worker (14054) exited with code 0 (Exit)
+

@@ -1,0 +1,21 @@
+{
+  "checks": [
+    "capabilities: 3.4.4-7f03ae6 2026/08/27, OpenSSL 3.5.6 7 Apr 2026",
+    "started from the rendered model; activating it again changes nothing",
+    "routes: host case-insensitive without port, exact path before prefix, unmatched refused with 404",
+    "two Host headers refused with 400",
+    "client forwarding headers removed, X-Forwarded-For and -Proto set",
+    "TLS termination: verified chain, ALPN http/1.1 only, TLS 1.1 refused",
+    "TLS to servers: wrong name and unknown CA refused (503)",
+    "Content-Length with Transfer-Encoding normalized, smuggled request not forwarded; malformed header refused",
+    "health: down gives 503, up again serves; drain and ready over the Runtime API",
+    "activation with a new worker; an in-flight response completed across it",
+    "a reload HAProxy refuses (address not available) leaves the previous file and the previous worker serving",
+    "a configuration the check refuses is never loaded",
+    "restore activates the previous configuration"
+  ],
+  "haproxy": "3.4.4-7f03ae6 2026/08/27",
+  "hw.machine_arch": "amd64",
+  "kern.osrelease": "15.1-RELEASE-p8",
+  "ssl": "OpenSSL 3.5.6 7 Apr 2026"
+}

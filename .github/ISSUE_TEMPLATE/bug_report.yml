@@ -1,0 +1,85 @@
+name: Bug report
+description: Something in the library does not work as expected
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Please check existing issues first.
+        For security problems, use [private reporting](https://github.com/zombocoder/go-freebsd-haproxy/security/advisories/new) instead.
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Minimal reproduction
+      description: A small Go program or the exact API calls.
+      render: go
+    validations:
+      required: true
+
+  - type: textarea
+    id: config
+    attributes:
+      label: Model and rendered configuration
+      description: The Config value (JSON) and the haproxy.cfg it rendered. Remove addresses, host names and paths you consider private.
+      render: shell
+
+  - type: input
+    id: haproxy
+    attributes:
+      label: HAProxy version
+      description: First line of `haproxy -vv`, and the package (`pkg info haproxy`)
+    validations:
+      required: true
+
+  - type: textarea
+    id: output
+    attributes:
+      label: Error messages and relevant output
+      description: Error values and panics. Remove anything you consider private.
+      render: shell
+
+  - type: input
+    id: freebsd
+    attributes:
+      label: FreeBSD version and architecture
+      description: Output of `freebsd-version -ku` and `uname -m`
+      placeholder: "15.1-RELEASE-p8 15.1-RELEASE-p8 amd64"
+    validations:
+      required: true
+
+  - type: input
+    id: go
+    attributes:
+      label: Go version
+      description: Output of `go version`
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Library version
+      description: Module version or commit hash you are using
+    validations:
+      required: true
+
+  - type: dropdown
+    id: root
+    attributes:
+      label: Does the program run as root or inside a jail?
+      options:
+        - root on the host
+        - unprivileged user on the host
+        - inside a jail
+        - inside a VNET jail
+    validations:
+      required: true

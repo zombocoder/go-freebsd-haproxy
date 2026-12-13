@@ -1,0 +1,6 @@
+#<PID>          <type>          <reloads>       <uptime>        <version>      
+14053           master          2 [failed: 1]   0d00h00m14s     3.4.4-7f03ae6  
+# workers
+# old workers
+14060           worker          1               0d00h00m10s     3.4.4-7f03ae6  
+
