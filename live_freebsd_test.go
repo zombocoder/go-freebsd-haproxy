@@ -5,8 +5,10 @@ package haproxy
 import (
 	"bufio"
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,6 +20,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -54,8 +57,29 @@ func TestLive(t *testing.T) {
 	}
 	cfgPath := dir + "/haproxy.conf"
 	pidFile := dir + "/haproxy.pid"
-	d := &Deployer{Binary: DefaultBinary, ConfigPath: cfgPath, Master: Master{Socket: dir + "/master.sock"}}
 	rt := Runtime{Socket: dir + "/runtime.sock"}
+	d := &Deployer{Binary: DefaultBinary, ConfigPath: cfgPath, Master: Master{Socket: dir + "/master.sock"}, Runtime: rt}
+
+	// Syslog over UDP, as Global.Log of the sample sends it.
+	logConn, err := net.ListenPacket("udp", "127.0.0.1:5514")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer logConn.Close()
+	var logMu sync.Mutex
+	var logLines []string
+	go func() {
+		buf := make([]byte, 65536)
+		for {
+			n, _, err := logConn.ReadFrom(buf)
+			if err != nil {
+				return
+			}
+			logMu.Lock()
+			logLines = append(logLines, string(buf[:n]))
+			logMu.Unlock()
+		}
+	}()
 	defer func() {
 		if b, err := os.ReadFile(pidFile); err == nil {
 			if pid, err := strconv.Atoi(strings.TrimSpace(string(b))); err == nil {
@@ -232,6 +256,144 @@ func TestLive(t *testing.T) {
 	}
 	ok("restore activates the previous configuration")
 
+	// --- M2 ---
+
+	// Logs: one JSON object per request, host as routed, no query string.
+	get(t, "http://127.0.0.1:8080/whoami?token=s3cr3t", "A.Test:8080", nil)
+	time.Sleep(500 * time.Millisecond)
+	logMu.Lock()
+	var entry map[string]any
+	for _, l := range logLines {
+		if strings.Contains(l, "s3cr3t") {
+			t.Errorf("query string logged: %s", l)
+		}
+		if i := strings.Index(l, "{"); i >= 0 && strings.Contains(l, `"a.test"`) {
+			json.Unmarshal([]byte(l[i:]), &entry)
+		}
+	}
+	logMu.Unlock()
+	if entry == nil || entry["path"] != "/whoami" || entry["status"] != float64(200) || entry["backend"] != "a" || entry["client_ip"] != "127.0.0.1" {
+		t.Errorf("JSON log entry %v (%d lines)", entry, len(logLines))
+	}
+	ok("JSON log over UDP: routed host, path without query string, status, backend")
+
+	// Limits: 413 by Content-Length, 429 after 3 requests per window,
+	// TCP connections closed after 3 per window.
+	if got := raw(t, "127.0.0.1:8097", "POST /echo HTTP/1.1\r\nHost: a.test\r\nContent-Length: 500\r\nConnection: close\r\n\r\n"); !strings.HasPrefix(got, "HTTP/1.1 413") {
+		t.Errorf("large body: %q", got)
+	}
+	for i, want := range []string{"backend=a ", "backend=a ", "429"} {
+		if got := get(t, "http://127.0.0.1:8097/whoami", "a.test", nil); !strings.Contains(got, want) {
+			t.Errorf("request %d: %q, want %q", i+2, firstLine(got), want)
+		}
+	}
+	for i := 1; i <= 4; i++ {
+		got := raw(t, "127.0.0.1:9001", "GET /health HTTP/1.0\r\n\r\n")
+		if (i <= 3) != strings.HasPrefix(got, "HTTP/1.") {
+			t.Errorf("tcp connection %d: %q", i, got)
+		}
+	}
+	ok("limits: 413 over the body limit, 429 over the request rate, TCP connections closed over the connection rate")
+
+	if got := get(t, "http://[::1]:8096/whoami", "v6.test", nil); !strings.Contains(got, "backend=v6 ") || !strings.Contains(got, "h X-Forwarded-For: ::1\n") {
+		t.Errorf("IPv6: %q", got)
+	}
+	ok("IPv6 bind and IPv6 server")
+
+	// Servers without a reload.
+	workerPID := func() int {
+		ws, err := d.workers(ctx)
+		if err != nil || len(ws) != 1 {
+			t.Fatalf("workers %+v %v", ws, err)
+		}
+		return ws[0].PID
+	}
+	pid := workerPID()
+	cfg = liveConfig(lab, dir)
+	cfg.Backends[0].Servers = append(cfg.Backends[0].Servers, Server{Name: "a2", Address: netip.MustParseAddrPort("127.0.0.18:8081")})
+	a, err = d.Activate(ctx, mustRender(t, cfg))
+	if err != nil || a.Outcome != OutcomeApplied || a.Method != MethodRuntime {
+		t.Fatalf("add server: %+v %v", a, err)
+	}
+	waitFor(t, "a2 up", func() bool { return serverStatus(t, rt, "a", "a2") == "UP" })
+	seen := map[string]bool{}
+	for range 6 {
+		seen[strings.Fields(get(t, "http://127.0.0.1:8080/whoami", "a.test", nil) + " ")[0]] = true
+	}
+	if !seen["backend=a"] || !seen["backend=a2"] {
+		t.Errorf("round robin over a and a2: %v", seen)
+	}
+	cfg.Backends[0].Servers[0].State = StateDrain
+	if a, err = d.Activate(ctx, mustRender(t, cfg)); err != nil || a.Method != MethodRuntime {
+		t.Fatalf("drain a1: %+v %v", a, err)
+	}
+	for range 4 {
+		if got := get(t, "http://127.0.0.1:8080/whoami", "a.test", nil); !strings.Contains(got, "backend=a2 ") {
+			t.Errorf("a1 drained, got %q", firstLine(got))
+		}
+	}
+	cfg.Backends[0].Servers = cfg.Backends[0].Servers[:1]
+	cfg.Backends[0].Servers[0].State = StateReady
+	if a, err = d.Activate(ctx, mustRender(t, cfg)); err != nil || a.Method != MethodRuntime {
+		t.Fatalf("remove a2: %+v %v", a, err)
+	}
+	if serverStatus(t, rt, "a", "a2") != "" || workerPID() != pid {
+		t.Error("a2 still there, or the worker changed")
+	}
+	// The file says the same as the running worker: a reload keeps it.
+	if res, err := d.Master.Reload(ctx); err != nil || !res.Success {
+		t.Fatalf("reload: %+v %v", res, err)
+	}
+	waitFor(t, "a1 up after reload", func() bool { return serverStatus(t, rt, "a", "a1") == "UP" })
+	if serverStatus(t, rt, "a", "a2") != "" {
+		t.Error("a2 back after reload")
+	}
+	ok("servers added, drained and removed over the Runtime API without a new worker; the file matches (reload keeps it)")
+
+	cfg.Backends[2].Servers = append(cfg.Backends[2].Servers, Server{Name: "s2", Address: netip.MustParseAddrPort("127.0.0.13:8444")})
+	a, err = d.Activate(ctx, mustRender(t, cfg))
+	if err != nil || a.Outcome != OutcomeApplied {
+		t.Fatalf("add TLS server: %+v %v", a, err)
+	}
+	waitFor(t, "s2 up", func() bool { return serverStatus(t, rt, "tlsok", "s2") == "UP" })
+	ok(fmt.Sprintf("verified TLS server added by %s %s", a.Method, a.Fallback))
+
+	cfg.Backends[5].Servers = append(cfg.Backends[5].Servers, Server{Name: "s2", Address: netip.MustParseAddrPort("127.0.0.18:8081")})
+	if a, err = d.Activate(ctx, mustRender(t, cfg)); err != nil || a.Method != MethodReload {
+		t.Fatalf("balance source: %+v %v", a, err)
+	}
+	ok("balance source: server change by reload")
+
+	// Certificate replaced without a reload.
+	pid = workerPID()
+	leafOf := func() string {
+		c, err := tls.Dial("tcp", "127.0.0.1:8443", &tls.Config{ServerName: "a.test", RootCAs: pool})
+		if err != nil {
+			t.Fatalf("TLS: %v", err)
+		}
+		defer c.Close()
+		sum := sha256.Sum256(c.ConnectionState().PeerCertificates[0].Raw)
+		return hex.EncodeToString(sum[:])
+	}
+	before := leafOf()
+	bundle, _ := os.ReadFile(lab + "/gw2.test.pem")
+	info2, err := d.ReplaceCertificate(ctx, lab+"/gw.test.pem", bundle)
+	if err != nil {
+		t.Fatalf("replace certificate: %v", err)
+	}
+	if after := leafOf(); after != info2.Fingerprint || after == before || workerPID() != pid {
+		t.Errorf("certificate served %s, want %s (was %s)", after, info2.Fingerprint, before)
+	}
+	wrongKey, _ := os.ReadFile(lab + "/wrong.test.key")
+	cert2, _ := os.ReadFile(lab + "/gw2.test.crt")
+	if _, err := d.ReplaceCertificate(ctx, lab+"/gw.test.pem", append(cert2, wrongKey...)); !errors.Is(err, ErrInvalid) {
+		t.Errorf("mismatched key: %v", err)
+	}
+	if leafOf() != info2.Fingerprint {
+		t.Error("certificate changed by a refused replacement")
+	}
+	ok("certificate replaced in the running worker; a mismatched key is refused before HAProxy")
+
 	in, err := rt.Info(ctx)
 	if err != nil || in.Version == "" {
 		t.Errorf("info: %+v %v", in, err)
@@ -271,6 +433,15 @@ func liveConfig(lab, dir string) *Config {
 		Frontend{Name: "rawfe", Mode: ModeHTTP, Binds: []Bind{{Address: ap("127.0.0.1:8095")}}, DefaultBackend: "raw"},
 	)
 	return c
+}
+
+func mustRender(t *testing.T, c *Config) Rendered {
+	t.Helper()
+	r, err := Render(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
 }
 
 func serverStatus(t *testing.T, rt Runtime, backend, server string) string {

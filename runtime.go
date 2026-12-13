@@ -23,11 +23,27 @@ const (
 // master socket and returns the whole answer (HAProxy closes the
 // connection after answering a non-interactive command).
 func socketCommand(ctx context.Context, op, path, cmd string) (string, error) {
+	return socketExchange(ctx, op, path, cmd, nil)
+}
+
+// socketExchange sends one command, followed by a payload when it is not
+// nil: the command then ends with " <<" and the payload, which must hold
+// no empty line (it would end the payload) and no carriage return, is
+// terminated by an empty line.
+func socketExchange(ctx context.Context, op, path, cmd string, payload []byte) (string, error) {
 	if !reFile.MatchString(path) {
 		return "", opErr(op, ErrInvalid, "socket path "+strconv.Quote(path), nil)
 	}
 	if strings.ContainsAny(cmd, "\n\r;") {
 		return "", opErr(op, ErrInvalid, "command contains a separator", nil)
+	}
+	msg := cmd + "\n"
+	if payload != nil {
+		p := strings.TrimSuffix(string(payload), "\n")
+		if p == "" || strings.Contains(p, "\n\n") || strings.ContainsAny(p, "\r\x00") || strings.HasPrefix(p, "\n") {
+			return "", opErr(op, ErrInvalid, "payload is empty or holds an empty line", nil)
+		}
+		msg = cmd + " <<\n" + p + "\n\n"
 	}
 	if _, ok := ctx.Deadline(); !ok {
 		var cancel context.CancelFunc
@@ -51,7 +67,7 @@ func socketCommand(ctx context.Context, op, path, cmd string) (string, error) {
 	if dl, ok := ctx.Deadline(); ok {
 		conn.SetDeadline(dl)
 	}
-	if _, err := io.WriteString(conn, cmd+"\n"); err != nil {
+	if _, err := io.WriteString(conn, msg); err != nil {
 		return "", opErr(op, ErrIndeterminate, "sending "+strconv.Quote(cmd), err)
 	}
 	// End of input: the master CLI keeps the connection open after
@@ -80,12 +96,42 @@ func answerError(op, answer string) error {
 		return opErr(op, ErrDenied, a, nil)
 	case strings.HasPrefix(low, "unknown command"):
 		return opErr(op, ErrUnsupported, firstLine(a), nil)
-	case strings.HasPrefix(low, "no such"):
+	case strings.HasPrefix(low, "no such"), strings.Contains(low, "not referenced by the configuration"):
 		return opErr(op, ErrNotFound, a, nil)
-	case strings.Contains(low, "require 'backend/server'"), strings.Contains(low, "invalid"):
+	case strings.Contains(low, "already exists"), strings.Contains(low, "only servers in maintenance mode"):
+		return opErr(op, ErrConflict, a, nil)
+	case strings.Contains(low, "still has connections"):
+		return opErr(op, ErrBusy, a, nil)
+	case strings.Contains(low, "does not support dynamic servers"), strings.Contains(low, "static lb algorithm"):
+		return opErr(op, ErrUnsupported, a, nil)
+	case strings.Contains(low, "require 'backend/server'"), strings.Contains(low, "invalid"),
+		strings.Contains(low, "unknown keyword"), strings.Contains(low, "unable to load"):
 		return opErr(op, ErrInvalid, a, nil)
 	}
 	return nil
+}
+
+// expect runs one command and accepts the answer when it contains one
+// of oks; an empty ok accepts an empty answer. Anything else is an error
+// classified by answerError, ErrInvalid when it knows nothing better.
+func (r Runtime) expect(ctx context.Context, op, cmd string, oks ...string) (string, error) {
+	a, err := socketCommand(ctx, op, r.Socket, cmd)
+	if err != nil {
+		return a, err
+	}
+	t := strings.TrimSpace(a)
+	for _, ok := range oks {
+		if (ok == "" && t == "") || (ok != "" && strings.Contains(t, ok)) {
+			return a, nil
+		}
+	}
+	if err := answerError(op, t); err != nil {
+		return a, err
+	}
+	if t == "" {
+		return a, opErr(op, ErrIndeterminate, "empty answer", nil)
+	}
+	return a, opErr(op, ErrInvalid, firstLine(t), nil)
 }
 
 func firstLine(s string) string {

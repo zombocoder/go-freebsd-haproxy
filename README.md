@@ -44,10 +44,17 @@ It is pure Go with no cgo and no shell. The only program it runs is
   is never assumed to have worked.
 - **Reloads without cutting connections.** HAProxy runs in master-worker
   mode, so in-flight responses finish on the old worker.
+- **No reload when only servers change.** Adding, draining, reweighting
+  or removing servers goes through the Runtime API and the file is
+  written to match; anything HAProxy refuses falls back to a reload.
+  Certificates are replaced in the running worker too.
+- **Limits and logs.** Connection and request rates per client, body
+  size, and one JSON log line per request.
 
-> **Status:** milestone 1 of the [plan](FEATURES.md). It covers the
-> model, rendering, check, activation, restore, the Runtime API and the
-> CLI, with live tests on FreeBSD 14.5 and 15.1.
+> **Status:** milestones 1 and 2 of the [plan](FEATURES.md): model,
+> rendering, check, activation (reload or runtime), restore,
+> certificates, limits, logs, the Runtime API and the CLI, with live
+> tests on FreeBSD 15.1 (and 14.5 in CI).
 
 ## Requirements
 
@@ -78,7 +85,7 @@ cfg := haproxy.Config{
 		},
 	}},
 	Backends: []haproxy.Backend{
-		{Name: "app", Mode: haproxy.ModeHTTP,
+		{Name: "app", Mode: haproxy.ModeHTTP, // roundrobin: servers change without a reload
 			Servers: []haproxy.Server{{Name: "app1", Address: netip.MustParseAddrPort("10.0.0.11:8080")}},
 			Health:  &haproxy.HealthCheck{Type: haproxy.CheckHTTP, Path: "/health"}},
 		{Name: "api", Mode: haproxy.ModeHTTP, Balance: haproxy.BalanceLeastConn,
@@ -95,11 +102,12 @@ d := &haproxy.Deployer{
 	Binary:     haproxy.DefaultBinary,
 	ConfigPath: "/usr/local/etc/haproxy.conf",
 	Master:     haproxy.Master{Socket: "/var/run/haproxy-master.sock"},
+	Runtime:    haproxy.Runtime{Socket: "/var/run/haproxy.sock"}, // optional
 }
 a, err := d.Activate(ctx, r)
 switch {
 case err == nil:
-	log.Printf("%s %s", a.Outcome, a.Digest) // applied or unchanged
+	log.Printf("%s by %s %s", a.Outcome, a.Method, a.Digest) // applied or unchanged; runtime or reload
 case errors.Is(err, haproxy.ErrInvalid):
 	log.Printf("refused, nothing changed: %v %v", a.Check.Alerts, a.Reload)
 case errors.Is(err, haproxy.ErrIndeterminate):
@@ -123,6 +131,8 @@ haproxyctl restore --apply                        # back to the previous configu
 haproxyctl status                                 # frontends, backends, servers, checks
 haproxyctl processes                              # master and workers
 haproxyctl server app/app1 drain                  # ready | drain | maint
+haproxyctl cert --file new.pem /usr/local/etc/ssl/site.pem          # check the bundle
+haproxyctl cert --file new.pem --apply /usr/local/etc/ssl/site.pem  # install without a reload
 ```
 
 The model is the JSON form of `Config`. Durations are written as text,
@@ -142,3 +152,9 @@ such as `"2s"` or `"500ms"`. Unknown fields are refused.
 ## License
 
 BSD 2-Clause. See [LICENSE](LICENSE).
+
+The library runs HAProxy as a separate program and talks to it through
+files and sockets; it contains no HAProxy code. HAProxy itself is
+licensed under GPLv2 (LGPL 2.1 for its headers): whoever ships the
+HAProxy binary, for example in an appliance image, takes on the GPL's
+obligations for it (license text, corresponding source).

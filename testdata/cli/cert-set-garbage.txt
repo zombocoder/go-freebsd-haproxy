@@ -1,0 +1,4 @@
+unable to load certificate from file '/usr/local/etc/haproxy/gw.test.pem': wrong tag.
+Can't load the payload
+Can't update /usr/local/etc/haproxy/gw.test.pem!
+

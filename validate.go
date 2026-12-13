@@ -115,6 +115,64 @@ func (v *validator) global(g *Global) {
 	default:
 		v.add("global.tls_min_version", "%q is not 1.2 or 1.3", g.TLSMinVersion)
 	}
+	if l := g.Log; l != nil {
+		switch {
+		case l.Address.IsValid() == (l.Path != ""):
+			v.add("global.log", "exactly one of address and path is required")
+		case l.Address.IsValid():
+			if l.Address.Port() == 0 || l.Address.Addr().IsUnspecified() || l.Address.Addr().Zone() != "" {
+				v.add("global.log.address", "%v is not a host address with a port", l.Address)
+			}
+		default:
+			v.file("global.log.path", l.Path, true)
+			if g.Chroot != "" {
+				v.add("global.log.path", "a socket path is resolved inside the chroot %s; use a UDP address", g.Chroot)
+			}
+		}
+		if l.Facility != "" && !logFacilities[l.Facility] {
+			v.add("global.log.facility", "%q is not a syslog facility", l.Facility)
+		}
+		if l.Level != "" && !logLevels[l.Level] {
+			v.add("global.log.level", "%q is not a syslog level (emerg alert crit err warning notice info debug)", l.Level)
+		}
+		if l.Format != "" && l.Format != LogHTTP && l.Format != LogJSON {
+			v.add("global.log.format", "%q is not http or json", l.Format)
+		}
+	}
+}
+
+var logFacilities = map[string]bool{}
+var logLevels = map[string]bool{}
+
+func init() {
+	for _, f := range strings.Fields("kern user mail daemon auth syslog lpr news uucp cron auth2 ftp ntp audit alert cron2 local0 local1 local2 local3 local4 local5 local6 local7") {
+		logFacilities[f] = true
+	}
+	for _, l := range strings.Fields("emerg alert crit err warning notice info debug") {
+		logLevels[l] = true
+	}
+}
+
+func (v *validator) limits(at string, mode Mode, l *Limits) {
+	v.count(at+".connection_rate", l.ConnectionRate, 1<<24)
+	v.count(at+".request_rate", l.RequestRate, 1<<24)
+	v.count(at+".tracked_clients", l.TrackedClients, 1<<24)
+	v.count(at+".session_rate", l.SessionRate, 1<<24)
+	if w := time.Duration(l.Window); w != 0 && (w < time.Second || w > time.Hour || w%time.Second != 0) {
+		v.add(at+".window", "%v is not a whole number of seconds between 1s and 1h", w)
+	}
+	if l.MaxRequestBody < 0 || l.MaxRequestBody > 1<<50 {
+		v.add(at+".max_request_body", "%d is outside 0-2^50", l.MaxRequestBody)
+	}
+	if mode == ModeTCP && (l.RequestRate != 0 || l.MaxRequestBody != 0) {
+		v.add(at, "request_rate and max_request_body need mode http")
+	}
+	for i, p := range l.Exempt {
+		v.prefix(fmt.Sprintf("%s.exempt[%d]", at, i), p)
+	}
+	if l.ConnectionRate == 0 && l.RequestRate == 0 && l.SessionRate == 0 && l.MaxRequestBody == 0 {
+		v.add(at, "no limit is set")
+	}
 }
 
 func (v *validator) defaults(d *Defaults) {
@@ -206,6 +264,9 @@ func (v *validator) frontend(at string, f *Frontend, backends map[string]*Backen
 		v.add(at+".trust_forwarded", "only for mode http")
 	}
 	v.count(at+".max_conn", f.MaxConn, 1<<22)
+	if f.Limits != nil {
+		v.limits(at+".limits", f.Mode, f.Limits)
+	}
 
 	useBackend := func(field, name string) {
 		b, ok := backends[name]

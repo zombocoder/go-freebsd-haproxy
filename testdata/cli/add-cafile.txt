@@ -1,0 +1,2 @@
+'ca-file' : unable to load /usr/local/etc/haproxy/lab-ca.pem.
+

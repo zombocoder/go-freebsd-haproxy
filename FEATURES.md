@@ -19,8 +19,8 @@ decisions behind them are in [docs/design.md](docs/design.md).
 | HPX-10 Runtime state: servers, checks, sessions; drain, maint, ready | `Runtime.Stats`, `Runtime.Info`, `SetServerState` | M1 done, live |
 | HPX-11 Capabilities of the installed binary | `Binary.Capabilities` | M1 done |
 | HPX-12 CLI | `haproxyctl` | M1 done, live |
-| HPX-13 Server sets changed at runtime without reload (add/del server) | — | M2 |
-| HPX-14 Certificates replaced at runtime (`set ssl cert`) | — | M2 |
-| HPX-15 Limits: connection rates, request rates, body size | — | M2 |
-| HPX-16 Logs to syslog with a structured format | — | M2 |
-| HPX-17 IPv6 binds and servers | rendered and validated (`[addr]:port`) | M1 rendered; live test in M2 |
+| HPX-13 Server sets changed at runtime without reload | `Deployer.Activate` (`MethodRuntime`, `Plan`), `Runtime.AddServer`, `DeleteServer`, `SetServerWeight`, `SetServerAddress`, `SetServerMaxConn` | M2 done, live: add, drain, remove without a new worker; verified TLS server; reload fallback for balance source |
+| HPX-14 Certificates replaced at runtime | `Deployer.ReplaceCertificate`, `Runtime.SetCertificate`, `ParseCertificate` | M2 done, live: new leaf served by the same worker; mismatched key refused |
+| HPX-15 Limits: connection and request rates per client, session rate, body size | `Frontend.Limits` | M2 done, live: 413, 429, TCP close |
+| HPX-16 Logs to syslog, standard or JSON | `Global.Log` | M2 done, live: JSON over UDP, no query strings |
+| HPX-17 IPv6 binds and servers | `[addr]:port` everywhere | M2 done, live |

@@ -34,6 +34,29 @@ These are the inputs and what defends against each:
 | Not root | `user` and `group` are required and must not be root; `chroot` is recommended |
 | Bounded stops | `hard-stop-after` (30 s by default) ends old workers |
 
+## Limits
+
+`Frontend.Limits` counts per client address in a stick table of
+`TrackedClients` entries, in the running worker (a reload starts the
+counts again). Over `ConnectionRate`, connections are closed before any
+data; over `RequestRate`, requests get 429. Behind a trusted proxy all
+clients share its address: exempt it, or limit on the proxy.
+`MaxRequestBody` checks Content-Length only; chunked bodies are not
+bounded by it.
+
+## Logs
+
+JSON lines carry the client address and port, the routed host, method,
+path without the query string (queries often hold tokens), status,
+sizes and times. Header values are not logged.
+
+## Certificates
+
+Private keys are read only to check that they match the leaf, re-encoded
+and written with mode 0600 or stricter; they appear in no error, log or
+return value. Encrypted keys are refused: HAProxy could not load them
+unattended.
+
 ## Files
 
 - Configuration files are written with mode 640, by an atomic rename
@@ -43,5 +66,5 @@ These are the inputs and what defends against each:
 
 ## Not covered
 
-Rate limits, body-size limits, WAF rules, HTTP/2 to clients, QUIC and
-ACME are not part of M1; see FEATURES.md.
+WAF rules, HTTP/2 to clients, QUIC and ACME are not covered; see
+FEATURES.md.

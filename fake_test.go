@@ -17,6 +17,8 @@ type fakeSocket struct {
 	path string
 	mu   sync.Mutex
 	got  []string
+	// payloads[i] is the payload sent with got[i] ("" for none).
+	payloads []string
 	// answer returns the reply to a command.
 	answer func(cmd string) string
 }
@@ -43,13 +45,26 @@ func newFakeSocket(t *testing.T, answer func(cmd string) string) *fakeSocket {
 			}
 			go func(c net.Conn) {
 				defer c.Close()
-				line, err := bufio.NewReader(c).ReadString('\n')
+				rd := bufio.NewReader(c)
+				line, err := rd.ReadString('\n')
 				if err != nil {
 					return
 				}
 				cmd := strings.TrimSpace(line)
+				payload := ""
+				if c, ok := strings.CutSuffix(cmd, " <<"); ok {
+					cmd = c
+					for {
+						l, err := rd.ReadString('\n')
+						if err != nil || l == "\n" {
+							break
+						}
+						payload += l
+					}
+				}
 				f.mu.Lock()
 				f.got = append(f.got, cmd)
+				f.payloads = append(f.payloads, payload)
 				f.mu.Unlock()
 				c.Write([]byte(f.answer(cmd)))
 			}(c)

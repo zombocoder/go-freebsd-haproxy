@@ -1,0 +1,2 @@
+Only servers in maintenance mode can be deleted.
+

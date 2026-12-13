@@ -9,6 +9,12 @@
 //	haproxyctl status [--runtime SOCK] [--json]
 //	haproxyctl processes [--master SOCK] [--json]
 //	haproxyctl server [--runtime SOCK] BACKEND/SERVER ready|drain|maint
+//	haproxyctl cert --file BUNDLE.pem [--config FILE] [--runtime SOCK] [--apply] PATH
+//
+// activate and restore change servers over the Runtime socket (--runtime)
+// without a reload when nothing else changes. cert checks a certificate
+// and key bundle (- reads stdin) and, with --apply, installs it at PATH,
+// one of the configuration's certificates, without a reload.
 //
 // Without --apply, activate renders and checks only. Flags come before
 // arguments. Exit status: 0 done, 1 refused or failed, 2 usage.
@@ -50,7 +56,7 @@ func (e usageError) Error() string { return string(e) }
 
 func run(ctx context.Context, args []string, out, errOut io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(errOut, "usage: haproxyctl capabilities|render|check|activate|restore|status|processes|server [flags]")
+		fmt.Fprintln(errOut, "usage: haproxyctl capabilities|render|check|activate|restore|status|processes|server|cert [flags]")
 		return 2
 	}
 	err := command(ctx, args[0], args[1:], out)
@@ -124,7 +130,8 @@ func command(ctx context.Context, name string, args []string, out io.Writer) err
 		return err
 
 	case "activate", "restore":
-		d := &haproxy.Deployer{Binary: bin, ConfigPath: *config, Master: haproxy.Master{Socket: *master}}
+		d := &haproxy.Deployer{Binary: bin, ConfigPath: *config, Master: haproxy.Master{Socket: *master},
+			Runtime: haproxy.Runtime{Socket: *runtime}}
 		var r haproxy.Rendered
 		if name == "activate" {
 			var err error
@@ -188,6 +195,34 @@ func command(ctx context.Context, name string, args []string, out io.Writer) err
 			return usageError("server name must be BACKEND/SERVER")
 		}
 		return haproxy.Runtime{Socket: *runtime}.SetServerState(ctx, be, sv, haproxy.ServerState(fs.Arg(1)))
+
+	case "cert":
+		if fs.NArg() != 1 || *file == "" {
+			return usageError("cert --file BUNDLE.pem [--apply] PATH")
+		}
+		bundle, err := readInput(*file)
+		if err != nil {
+			return err
+		}
+		var c haproxy.Certificate
+		if *apply {
+			d := &haproxy.Deployer{ConfigPath: *config, Runtime: haproxy.Runtime{Socket: *runtime}}
+			c, err = d.ReplaceCertificate(ctx, fs.Arg(0), bundle)
+		} else {
+			_, c, err = haproxy.ParseCertificate(bundle, time.Now())
+			c.Path = fs.Arg(0)
+		}
+		if err != nil {
+			return err
+		}
+		return emit(c, func() {
+			verb := "valid; add --apply to install"
+			if *apply {
+				verb = "installed"
+			}
+			fmt.Fprintf(out, "%s: %s\nsubject %s, names %s\nvalid %s to %s\nsha256 %s\n", c.Path, verb, c.Subject,
+				strings.Join(c.DNSNames, " "), c.NotBefore.UTC().Format(time.RFC3339), c.NotAfter.UTC().Format(time.RFC3339), c.Fingerprint)
+		})
 	}
 	return usageError("unknown command " + name)
 }
@@ -196,13 +231,7 @@ func renderFile(path string) (haproxy.Rendered, error) {
 	if path == "" {
 		return haproxy.Rendered{}, usageError("--file is required")
 	}
-	var b []byte
-	var err error
-	if path == "-" {
-		b, err = io.ReadAll(io.LimitReader(os.Stdin, 16<<20))
-	} else {
-		b, err = os.ReadFile(path)
-	}
+	b, err := readInput(path)
 	if err != nil {
 		return haproxy.Rendered{}, err
 	}
@@ -213,6 +242,14 @@ func renderFile(path string) (haproxy.Rendered, error) {
 		return haproxy.Rendered{}, fmt.Errorf("%w: model: %v", haproxy.ErrInvalid, err)
 	}
 	return haproxy.Render(&c)
+}
+
+// readInput reads a file, or stdin for "-", up to 16 MiB.
+func readInput(path string) ([]byte, error) {
+	if path == "-" {
+		return io.ReadAll(io.LimitReader(os.Stdin, 16<<20))
+	}
+	return os.ReadFile(path)
 }
 
 // planOnly checks the rendered configuration in a temporary file and says
@@ -229,7 +266,9 @@ func planOnly(ctx context.Context, bin haproxy.Binary, d *haproxy.Deployer, r ha
 	}
 	rep, checkErr := bin.Check(ctx, p)
 	cur, _ := d.Active()
-	plan := map[string]any{"digest": r.Digest, "current_digest": cur.Digest, "changes": cur.Digest != r.Digest, "check": rep}
+	pl, _ := d.Plan(r)
+	plan := map[string]any{"digest": r.Digest, "current_digest": cur.Digest, "changes": cur.Digest != r.Digest, "check": rep,
+		"method": pl.Method, "commands": pl.Commands, "reason": pl.Reason}
 	if asJSON {
 		enc := json.NewEncoder(out)
 		enc.SetIndent("", "  ")
@@ -241,7 +280,13 @@ func planOnly(ctx context.Context, bin haproxy.Binary, d *haproxy.Deployer, r ha
 		case cur.Digest == r.Digest:
 			fmt.Fprintln(out, "unchanged: the running file already holds this configuration")
 		default:
-			fmt.Fprintf(out, "would activate %s (now %s); add --apply\n", short(r.Digest), short(cur.Digest))
+			fmt.Fprintf(out, "would activate %s (now %s) by %s; add --apply\n", short(r.Digest), short(cur.Digest), pl.Method)
+			if pl.Reason != "" {
+				fmt.Fprintln(out, "reload because", pl.Reason)
+			}
+			for _, c := range pl.Commands {
+				fmt.Fprintln(out, "  "+c)
+			}
 		}
 	}
 	return checkErr
@@ -271,7 +316,10 @@ func printActivation(out io.Writer, a haproxy.Activation) {
 	if a.Reload != nil && a.Reload.Log != "" && !a.Reload.Success {
 		fmt.Fprintln(out, a.Reload.Log)
 	}
-	fmt.Fprintf(out, "%s: %s (was %s)\n", a.Outcome, short(a.Digest), short(a.PreviousDigest))
+	if a.Fallback != "" {
+		fmt.Fprintln(out, "runtime change abandoned, reloaded:", a.Fallback)
+	}
+	fmt.Fprintf(out, "%s by %s: %s (was %s)\n", a.Outcome, a.Method, short(a.Digest), short(a.PreviousDigest))
 	for _, w := range a.Workers {
 		fmt.Fprintf(out, "worker %d\n", w.PID)
 	}

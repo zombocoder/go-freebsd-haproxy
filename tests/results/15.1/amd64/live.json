@@ -12,7 +12,14 @@
     "activation with a new worker; an in-flight response completed across it",
     "a reload HAProxy refuses (address not available) leaves the previous file and the previous worker serving",
     "a configuration the check refuses is never loaded",
-    "restore activates the previous configuration"
+    "restore activates the previous configuration",
+    "JSON log over UDP: routed host, path without query string, status, backend",
+    "limits: 413 over the body limit, 429 over the request rate, TCP connections closed over the connection rate",
+    "IPv6 bind and IPv6 server",
+    "servers added, drained and removed over the Runtime API without a new worker; the file matches (reload keeps it)",
+    "verified TLS server added by runtime ",
+    "balance source: server change by reload",
+    "certificate replaced in the running worker; a mismatched key is refused before HAProxy"
   ],
   "haproxy": "3.4.4-7f03ae6 2026/08/27",
   "hw.machine_arch": "amd64",

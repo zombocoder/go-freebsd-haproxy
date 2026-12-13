@@ -10,6 +10,9 @@
 | `runtime.go` | Talks to the Runtime API socket: info, stats, server state. |
 | `master.go` | Talks to the master CLI socket: reload, process list. |
 | `deploy.go` | Activation, restore, the active file. |
+| `plan.go` | Decides between a runtime change and a reload. |
+| `servers.go` | Server changes over the Runtime API. |
+| `cert.go` | Certificate checks and replacement without a reload. |
 | `cmd/haproxyctl` | The CLI. |
 
 ## Rendering
@@ -59,6 +62,11 @@ Activate(r)
   ├─ file already holds r        → unchanged
   ├─ write <file>.staged, haproxy -c
   │     refused                  → refused (ErrInvalid), nothing changed
+  ├─ only servers changed, Runtime set?
+  │     add/set/del server, show stat matches
+  │                              → keep .previous, write r → applied (runtime)
+  │     a command refused or a different result
+  │                              → Fallback = why; continue with a reload
   ├─ show proc (workers before)
   ├─ keep the file as <file>.previous; write r to the file (atomic rename)
   ├─ master: reload
@@ -72,6 +80,41 @@ Activate(r)
 
 `Restore` activates `<file>.previous`. Calling it twice returns to
 where it started.
+
+### Runtime changes
+
+`Plan` compares the file now with the new one. Lines other than
+`server` lines must be identical, and each changed backend must use
+roundrobin or leastconn: HAProxy refuses dynamic servers with static
+algorithms. Per backend, new servers are added first, then existing ones
+changed, then removed ones put in maintenance and deleted:
+
+| Change | Commands |
+|---|---|
+| new server | `add server b/s ADDR weight W [maxconn M] OPTIONS`, `enable health` (with a check), `enable server` (unless maint) |
+| address | `set server b/s addr IP port P` |
+| weight, drain | `set server b/s weight W` (drain is weight 0, as rendered) |
+| maxconn | `set maxconn server b/s M` |
+| maint, ready | `set server b/s state maint|ready` |
+| removed | `set server b/s state maint`, `del server b/s` |
+| TLS or check options | reload |
+
+The server lines are rendered with every option, not through
+`default-server`, which dynamic servers do not inherit. HAProxy refuses
+`del server` while connections are attached; drain first, or the
+activation falls back to a reload and the old worker finishes them.
+Server state set by hand (`SetServerState`) is not in the file and is
+lost by a reload, as before.
+
+### Certificates
+
+`ReplaceCertificate` accepts only a path the active file binds with
+`crt`, checks the bundle (`ParseCertificate`: the key must match the
+leaf, which HAProxy does not check), writes the file atomically, sends
+`set ssl cert PATH <<` with the bundle and `commit ssl cert PATH`. When
+HAProxy refuses, the transaction is aborted and the previous file put
+back. A lost commit answer is `ErrIndeterminate`; the file then holds
+the new, valid bundle.
 
 With HAProxy 2.7 and later, the master answers a reload only after the
 new worker has loaded or failed. `Success=1` means a new worker runs

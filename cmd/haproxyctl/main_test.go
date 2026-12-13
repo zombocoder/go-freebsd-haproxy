@@ -53,6 +53,8 @@ func TestUsage(t *testing.T) {
 		{"server", "a/a1"},
 		{"server", "a", "drain"},
 		{"status", "--nope"},
+		{"cert", "/x.pem"},
+		{"cert", "--file", "x.pem"},
 	} {
 		if code, _, _ := ctl(args...); code != 2 {
 			t.Errorf("%v: exit %d, want 2", args, code)

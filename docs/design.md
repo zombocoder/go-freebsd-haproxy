@@ -92,3 +92,54 @@ a request with two Host headers is refused.
 
 Exact timeouts and defaults (conservative, documented in the code);
 the CLI's command set; the live test harness, reusing the R0 lab.
+
+# Milestone 2
+
+Date: 2026-12-13. Status: accepted for M2.
+
+## Goals
+
+- **Servers without a reload.** Gateway OS changes pools far more often
+  than listeners. When only servers change, the running worker is changed
+  over the Runtime API and the file is written to match, so a later
+  reload gives the same state. The decision belongs to the library
+  (`Plan`); callers activate a rendered configuration as before.
+- **Certificates without a reload**, with the checks HAProxy skips (the
+  key must belong to the certificate).
+- **Limits** a gateway needs on day one: per-client connection and
+  request rates, a frontend session rate, request body size.
+- **Logs** that a collector can parse without a grammar: JSON with fixed
+  keys, no query strings.
+- **IPv6** proven live.
+
+## Decisions
+
+1. **Diff the rendered files, not models.** The file is the contract
+   with HAProxy and the only state that survives the process. Comparing
+   the current file with the next one also covers `Restore` and files
+   written by an older version: a server line the parser does not know
+   means a reload.
+2. **Fall back, never half-apply.** Any refused command, or a `show stat`
+   that does not list exactly the expected servers, ends in a normal
+   reload of the new file, which replaces the worker that received the
+   commands. Only a reload refused after runtime commands is reported
+   as `ErrPartial`.
+3. **Every server option on the server line.** Dynamic servers do not
+   inherit `default-server`; one rendering serves both the file and
+   `add server`.
+4. **Static balance algorithms reload.** HAProxy refuses dynamic servers
+   and arbitrary weights with `balance source`.
+5. **Removal needs no connections.** HAProxy refuses `del server` while
+   connections are attached. The library does not wait: drain in one
+   activation, remove in a later one, or accept the reload fallback.
+6. **Limits by Content-Length.** HAProxy can bound a chunked body only
+   by buffering it; that is not done. Documented as a limit.
+7. **Logs to UDP or a socket outside chroot.** A local socket path is
+   resolved inside the chroot by the workers, so it is refused with
+   `Chroot`; FreeBSD's syslogd then needs `-a 127.0.0.1` instead of `-s`.
+
+## Non-goals (M2)
+
+Server-state files across reloads, OCSP stapling, `set ssl ca-file`,
+CRLs, maps, stick tables shared between peers, HTTP/2 and QUIC to
+clients.

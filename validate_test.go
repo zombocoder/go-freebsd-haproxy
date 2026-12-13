@@ -15,6 +15,24 @@ func TestValidateRefuses(t *testing.T) {
 		field  string
 	}{
 		{"root user", func(c *Config) { c.Global.User = "root" }, "global.user"},
+		{"log with both targets", func(c *Config) { c.Global.Log.Path = "/var/run/log" }, "global.log"},
+		{"log with no target", func(c *Config) { c.Global.Log.Address = netip.AddrPort{} }, "global.log"},
+		{"log socket in chroot", func(c *Config) {
+			c.Global.Log = &Log{Path: "/var/run/log"}
+		}, "global.log.path"},
+		{"log facility", func(c *Config) { c.Global.Log.Facility = "local9" }, "global.log.facility"},
+		{"log level", func(c *Config) { c.Global.Log.Level = "verbose" }, "global.log.level"},
+		{"log format", func(c *Config) { c.Global.Log.Format = "xml" }, "global.log.format"},
+		{"log to port 0", func(c *Config) { c.Global.Log.Address = netip.MustParseAddrPort("127.0.0.1:0") }, "global.log.address"},
+		{"empty limits", func(c *Config) { c.Frontends[3].Limits = &Limits{} }, "frontends[3].limits"},
+		{"request rate on tcp", func(c *Config) { c.Frontends[4].Limits.RequestRate = 5 }, "frontends[4].limits"},
+		{"body limit on tcp", func(c *Config) { c.Frontends[4].Limits.MaxRequestBody = 5 }, "frontends[4].limits"},
+		{"sub-second window", func(c *Config) { c.Frontends[4].Limits.Window = Duration(1500 * time.Millisecond) }, "frontends[4].limits.window"},
+		{"window too long", func(c *Config) { c.Frontends[4].Limits.Window = Duration(2 * time.Hour) }, "frontends[4].limits.window"},
+		{"negative rate", func(c *Config) { c.Frontends[4].Limits.ConnectionRate = -1 }, "frontends[4].limits.connection_rate"},
+		{"exempt host bits", func(c *Config) {
+			c.Frontends[3].Limits.Exempt = []netip.Prefix{netip.MustParsePrefix("10.30.0.1/24")}
+		}, "frontends[3].limits.exempt[0]"},
 		{"no user", func(c *Config) { c.Global.User = "" }, "global.user"},
 		{"no runtime socket", func(c *Config) { c.Global.RuntimeSocket = "" }, "global.runtime_socket"},
 		{"relative socket", func(c *Config) { c.Global.RuntimeSocket = "run/h.sock" }, "global.runtime_socket"},

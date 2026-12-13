@@ -7,13 +7,15 @@ import (
 
 // sample is the model used by the golden and live tests: the R0 lab's
 // topology (two HTTP backends by host and path, TLS termination, verified
-// TLS to a server, a TCP relay).
+// TLS to a server, a TCP relay), plus M2: JSON logs over UDP, limits,
+// IPv6, a backend with a static balance algorithm.
 func sample() *Config {
 	ap := netip.MustParseAddrPort
 	return &Config{
 		Global: Global{
 			User: "www", Group: "www", Chroot: "/var/empty",
 			RuntimeSocket: "/var/run/haproxy.sock",
+			Log:           &Log{Address: ap("127.0.0.1:5514"), Format: LogJSON},
 		},
 		Frontends: []Frontend{
 			{
@@ -41,6 +43,24 @@ func sample() *Config {
 				DefaultBackend: "tcp-a",
 				MaxConn:        100,
 			},
+			{
+				Name: "limited", Mode: ModeHTTP,
+				Binds:          []Bind{{Address: ap("127.0.0.1:8097")}},
+				DefaultBackend: "a",
+				Limits: &Limits{RequestRate: 3, MaxRequestBody: 100, SessionRate: 1000,
+					Exempt: []netip.Prefix{netip.MustParsePrefix("10.30.0.0/24")}},
+			},
+			{
+				Name: "tcp-limited", Mode: ModeTCP,
+				Binds:          []Bind{{Address: ap("127.0.0.1:9001")}},
+				DefaultBackend: "tcp-a",
+				Limits:         &Limits{ConnectionRate: 3, Window: Duration(20 * time.Second)},
+			},
+			{
+				Name: "web6", Mode: ModeHTTP,
+				Binds:          []Bind{{Address: ap("[::1]:8096")}},
+				DefaultBackend: "v6",
+			},
 		},
 		Backends: []Backend{
 			{
@@ -65,6 +85,15 @@ func sample() *Config {
 			{
 				Name: "tcp-a", Mode: ModeTCP,
 				Servers: []Server{{Name: "a1", Address: ap("127.0.0.11:8081"), MaxConn: 50}},
+			},
+			{
+				Name: "v6", Mode: ModeHTTP,
+				Servers: []Server{{Name: "v6a", Address: ap("[fd00::11]:8081")}},
+				Health:  &HealthCheck{Type: CheckHTTP, Path: "/health"},
+			},
+			{
+				Name: "src", Mode: ModeHTTP, Balance: BalanceSource,
+				Servers: []Server{{Name: "s1", Address: ap("127.0.0.12:8081")}},
 			},
 		},
 	}

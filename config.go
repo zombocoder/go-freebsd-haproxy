@@ -53,7 +53,42 @@ type Global struct {
 	// TLSMinVersion is the lowest TLS version for listeners and servers:
 	// "1.2" (default) or "1.3".
 	TLSMinVersion string `json:"tls_min_version,omitempty"`
+	// Log, when set, sends one line per request or connection to syslog.
+	Log *Log `json:"log,omitempty"`
 }
+
+// Log is where and how HAProxy logs. Exactly one of Address and Path.
+type Log struct {
+	// Address of a syslog server over UDP, such as 127.0.0.1:514 (on
+	// FreeBSD syslogd must accept it: syslogd_flags="-a 127.0.0.1",
+	// not -s).
+	Address netip.AddrPort `json:"address,omitzero"`
+	// Path of a local datagram socket such as /var/run/log. Refused with
+	// Global.Chroot: the workers resolve it inside the chroot.
+	Path string `json:"path,omitempty"`
+	// Facility (default local0): kern, user, mail, daemon, auth, syslog,
+	// lpr, news, uucp, cron, auth2, ftp, ntp, audit, alert, cron2,
+	// local0-local7.
+	Facility string `json:"facility,omitempty"`
+	// Level is the most verbose severity sent (default info).
+	Level string `json:"level,omitempty"`
+	// Format of request lines: LogHTTP (default) or LogJSON.
+	Format LogFormat `json:"format,omitempty"`
+}
+
+// LogFormat is the format of the per-request log line.
+type LogFormat string
+
+// Log formats.
+const (
+	// LogHTTP is HAProxy's standard format (option httplog, tcplog).
+	LogHTTP LogFormat = "http"
+	// LogJSON is one JSON object per line with fixed keys: client_ip,
+	// client_port, frontend, backend, server, termination, bytes,
+	// time_total; for HTTP also host (as routed), method, path (without
+	// the query string), status, time_response.
+	LogJSON LogFormat = "json"
+)
 
 // Defaults holds timeouts shared by every proxy. Zero values take the
 // documented defaults.
@@ -104,6 +139,34 @@ type Frontend struct {
 	// clients in these networks (a trusted upstream proxy). Otherwise
 	// they are removed and X-Forwarded-For is set to the client address.
 	TrustForwarded []netip.Prefix `json:"trust_forwarded,omitempty"`
+	// Limits, when set, bound what one client may do.
+	Limits *Limits `json:"limits,omitempty"`
+}
+
+// Limits protect a frontend. Rates are counted per client address over
+// Window; the counters live in the running worker and start again after
+// a reload.
+type Limits struct {
+	// ConnectionRate: connections from one address per Window; more are
+	// closed at once (0: no limit).
+	ConnectionRate int `json:"connection_rate,omitempty"`
+	// RequestRate: HTTP requests from one address per Window; more are
+	// answered with 429 (0: no limit; mode http only).
+	RequestRate int `json:"request_rate,omitempty"`
+	// Window of the rates (0: 10s; 1s-1h, whole seconds).
+	Window Duration `json:"window,omitempty"`
+	// TrackedClients is how many addresses are counted at once (0:
+	// 100000); the least recently seen are forgotten first.
+	TrackedClients int `json:"tracked_clients,omitempty"`
+	// Exempt networks are not counted (monitoring, trusted upstreams).
+	Exempt []netip.Prefix `json:"exempt,omitempty"`
+	// SessionRate caps new sessions per second for the whole frontend;
+	// more wait in the kernel's accept queue (0: no cap).
+	SessionRate int `json:"session_rate,omitempty"`
+	// MaxRequestBody refuses requests whose Content-Length is larger
+	// with 413 (0: no limit; mode http only). Chunked bodies carry no
+	// length and are not bounded by it.
+	MaxRequestBody int64 `json:"max_request_body,omitempty"`
 }
 
 // Bind is one listening address.

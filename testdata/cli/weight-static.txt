@@ -1,0 +1,2 @@
+Backend is using a static LB algorithm and only accepts weights '0%' and '100%'.
+

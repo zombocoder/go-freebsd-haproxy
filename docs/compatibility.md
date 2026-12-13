@@ -18,6 +18,16 @@ Version-dependent facts the library relies on:
 - **Process list.** `show proc` lists the master, then `# workers` and
   `# old workers`. 3.x adds `[failed: N]` after the reload count; the
   parser accepts both forms.
+- **Dynamic servers** (`add server`, `del server`, `enable health`):
+  qualified on 3.4.4; HAProxy accepts them only with dynamic balance
+  algorithms. On an older HAProxy a refused command makes the
+  activation fall back to a reload.
+- **Certificate transactions** (`set ssl cert <<`, `commit ssl cert`):
+  qualified on 3.4.4. HAProxy does not check that the key matches; the
+  library does.
+- **JSON logs** (`%{+json}o`): qualified on 3.4.4. A HAProxy without
+  this encoding refuses the configuration at the check, so nothing is
+  activated.
 - **Unknown commands** are answered with `Unknown command: '…'` and map
   to `ErrUnsupported`.
 

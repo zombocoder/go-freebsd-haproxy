@@ -1,0 +1,3 @@
+Committing /usr/local/etc/haproxy/gw.test.pem.
+Success!
+
