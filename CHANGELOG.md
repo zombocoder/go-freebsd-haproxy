@@ -9,8 +9,10 @@ the project follows [Semantic Versioning](https://semver.org/).
 ## [0.1.0] - 2026-12-13
 
 First release: milestones 1 and 2. Supports HAProxy 2.7 and later on
-FreeBSD 14.x and 15.x; qualified with HAProxy 3.4.4, live-tested on
-FreeBSD 14.5 (CI) and 15.1 (CI and a test host) amd64, built for arm64.
+FreeBSD 14.x and 15.x; qualified with HAProxy 3.4.4. Milestone 1 was
+live-tested on FreeBSD 14.5 and 15.1 amd64 in CI; milestone 2 on
+FreeBSD 15.1 amd64 on a test host (CI could not download its VM images
+at release time). Built for arm64.
 
 ### Added
 
