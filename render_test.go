@@ -111,3 +111,25 @@ func TestJSONRoundTrip(t *testing.T) {
 		t.Errorf("JSON round trip changed the configuration: %v", err)
 	}
 }
+
+func TestForwardingHeaders(t *testing.T) {
+	r, err := Render(sample())
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(r.Text)
+	web := text[strings.Index(text, "frontend web"):strings.Index(text, "frontend upstream")]
+	up := text[strings.Index(text, "frontend upstream"):strings.Index(text, "frontend tcp")]
+	for _, h := range forwardingHeaders {
+		if !strings.Contains(web, "http-request del-header "+h+" unless { src 10.20.0.0/24 }\n") {
+			t.Errorf("web: %s not removed for untrusted clients", h)
+		}
+		if !strings.Contains(up, "http-request del-header "+h+"\n") {
+			t.Errorf("upstream: %s not removed", h)
+		}
+	}
+	if !strings.Contains(web, "set-header X-Forwarded-Proto https if { ssl_fc } !{ req.hdr(x-forwarded-proto) -m found }") ||
+		!strings.Contains(up, "set-header X-Forwarded-Proto https if { ssl_fc }\n") {
+		t.Error("X-Forwarded-Proto")
+	}
+}

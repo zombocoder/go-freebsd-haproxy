@@ -101,7 +101,8 @@ func TestLive(t *testing.T) {
 	}
 	ok("two Host headers refused with 400")
 
-	got := get(t, "http://127.0.0.1:8080/whoami", "a.test", map[string]string{"X-Forwarded-For": "6.6.6.6", "X-Real-IP": "6.6.6.6", "Forwarded": "for=6.6.6.6"})
+	got := get(t, "http://127.0.0.1:8080/whoami", "a.test", map[string]string{"X-Forwarded-For": "6.6.6.6", "X-Real-IP": "6.6.6.6", "Forwarded": "for=6.6.6.6",
+		"X-Forwarded-Host": "6.6.6.6", "True-Client-IP": "6.6.6.6", "X-Original-URL": "/6.6.6.6", "X-Forwarded-Proto": "6.6.6.6"})
 	if strings.Contains(got, "6.6.6.6") || !strings.Contains(got, "h X-Forwarded-For: 127.0.0.1\n") || !strings.Contains(got, "h X-Forwarded-Proto: http\n") {
 		t.Errorf("forwarding headers: %q", got)
 	}

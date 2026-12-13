@@ -36,9 +36,11 @@ HAProxy takes the first match, so the order alone decides.
 Every HTTP frontend does this:
 
 - refuses a second Host header with 400 (`http-request deny`);
-- removes `X-Forwarded-For`, `X-Real-IP` and `Forwarded`, unless the
-  client is in `TrustForwarded`;
-- adds `X-Forwarded-For` and `X-Forwarded-Proto`;
+- removes every header that claims a client address, host, port, scheme
+  or original URL (`forwardingHeaders`), unless the client is in
+  `TrustForwarded`;
+- adds `X-Forwarded-For`, and sets `X-Forwarded-Proto` unless a trusted
+  upstream sent one;
 - sets `txn.host` to the Host header without its port, in lower case.
   Routes compare against it.
 

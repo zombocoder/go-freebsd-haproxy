@@ -31,6 +31,18 @@ const (
 // refuseBackend receives HTTP requests no route matches.
 const refuseBackend = "_refuse_http"
 
+// forwardingHeaders are the headers that claim a client address, host,
+// port, scheme or original URL. They are removed from every request that
+// does not come from a trusted upstream: backends and frameworks believe
+// them.
+var forwardingHeaders = []string{
+	"Forwarded",
+	"X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Port", "X-Forwarded-Proto",
+	"X-Forwarded-Scheme", "X-Forwarded-Server", "X-Forwarded-Ssl", "X-Forwarded-Prefix",
+	"X-Real-IP", "X-Client-IP", "X-Cluster-Client-IP", "True-Client-IP",
+	"X-Original-Forwarded-For", "X-Original-URL", "X-Rewrite-URL", "Front-End-Https",
+}
+
 // Rendered is a configuration ready to validate and activate.
 type Rendered struct {
 	// Text is the haproxy.cfg content.
@@ -170,12 +182,18 @@ func renderFrontend(w *writer, f *Frontend) {
 		if len(f.TrustForwarded) > 0 {
 			trusted = " unless { src " + prefixes(f.TrustForwarded) + " }"
 		}
-		for _, h := range []string{"X-Forwarded-For", "X-Real-IP", "Forwarded"} {
+		for _, h := range forwardingHeaders {
 			w.f("http-request del-header %s%s", h, trusted)
 		}
 		w.directive("http-request add-header X-Forwarded-For %[src]")
-		w.directive("http-request set-header X-Forwarded-Proto https if { ssl_fc }")
-		w.directive("http-request set-header X-Forwarded-Proto http if !{ ssl_fc }")
+		// A trusted upstream's X-Forwarded-Proto is kept; from anyone
+		// else it was removed above.
+		keep := ""
+		if len(f.TrustForwarded) > 0 {
+			keep = " !{ req.hdr(x-forwarded-proto) -m found }"
+		}
+		w.f("http-request set-header X-Forwarded-Proto https if { ssl_fc }%s", keep)
+		w.f("http-request set-header X-Forwarded-Proto http if !{ ssl_fc }%s", keep)
 		w.directive("http-request set-var(txn.host) req.hdr(host),field(1,:),lower")
 		for _, r := range orderRoutes(f.Routes) {
 			s := fmt.Sprintf("use_backend %s if { var(txn.host) -m str %s }", r.Backend, strings.Join(r.Hosts, " "))

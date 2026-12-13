@@ -20,8 +20,8 @@ arm64.
   - Requests that no route matches are refused with 404.
   - A request with two Host headers is refused with 400.
   - Host matching ignores the port and case.
-  - Client forwarding headers are replaced unless the client is a
-    trusted upstream.
+  - Headers that claim a client address, host, port, scheme or
+    original URL are removed unless the client is a trusted upstream.
 - `Binary`: `Capabilities` (`haproxy -vv`), `Check` (`haproxy -c`) and
   `Start` (master-worker with a master socket). It is the only place
   that runs a program.

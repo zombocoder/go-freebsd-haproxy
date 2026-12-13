@@ -26,7 +26,7 @@ These are the inputs and what defends against each:
 | Only routed traffic reaches backends | `use_backend` per route; otherwise the default backend or a 404 |
 | One Host per request | `http-request deny deny_status 400` when `req.hdr_cnt(host) gt 1` |
 | Host matching ignores port and case | `req.hdr(host),field(1,:),lower` |
-| Backends see the real client | XFF, X-Real-IP and Forwarded removed unless from `TrustForwarded`; X-Forwarded-For set from the connection |
+| Backends see the real client | Headers claiming a client address, host, port, scheme or original URL (`forwardingHeaders` in render.go: `Forwarded`, `X-Forwarded-*`, `X-Real-IP`, `X-Client-IP`, `True-Client-IP`, `X-Original-URL` and others) removed unless from `TrustForwarded`; X-Forwarded-For set from the connection; X-Forwarded-Proto from TLS, a trusted upstream's kept |
 | Allowed sources | `tcp-request connection reject` unless the source is in `AllowedSources` |
 | TLS to clients ≥ 1.2, HTTP/1.1 | `ssl-default-bind-options ssl-min-ver`, `alpn http/1.1` |
 | TLS to servers verified | `ssl verify required ca-file … verifyhost …`, with SNI |

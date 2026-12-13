@@ -24,8 +24,9 @@ It is pure Go with no cgo and no shell. The only program it runs is
 - **Safe by default.** The rendered configuration has these properties:
   - A request that no route matches is refused with 404.
   - A request with two Host headers is refused with 400.
-  - Forwarding headers sent by clients are replaced, unless the client
-    is a trusted upstream.
+  - Forwarding headers sent by clients (`X-Forwarded-*`, `Forwarded`,
+    `X-Real-IP`, `True-Client-IP` and others) are removed, unless the
+    client is a trusted upstream.
   - Routes match the Host header without its port and in any case.
   - Connections to servers check the certificate's name.
   - TLS starts at 1.2.
