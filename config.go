@@ -141,6 +141,9 @@ type Frontend struct {
 	TrustForwarded []netip.Prefix `json:"trust_forwarded,omitempty"`
 	// Limits, when set, bound what one client may do.
 	Limits *Limits `json:"limits,omitempty"`
+	// ClientTimeout overrides Defaults.Client for this frontend: client
+	// inactivity (0: the default).
+	ClientTimeout Duration `json:"client_timeout,omitempty"`
 }
 
 // Limits protect a frontend. Rates are counted per client address over
@@ -221,6 +224,10 @@ type Backend struct {
 	Health *HealthCheck `json:"health,omitempty"`
 	// TLS, when set, connects to every server over verified TLS.
 	TLS *ServerTLS `json:"tls,omitempty"`
+	// ServerTimeout and ConnectTimeout override Defaults.Server and
+	// Defaults.Connect for this backend (0: the default).
+	ServerTimeout  Duration `json:"server_timeout,omitempty"`
+	ConnectTimeout Duration `json:"connect_timeout,omitempty"`
 }
 
 // ServerState is the administrative state of a server.

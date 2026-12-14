@@ -24,3 +24,4 @@ decisions behind them are in [docs/design.md](docs/design.md).
 | HPX-15 Limits: connection and request rates per client, session rate, body size | `Frontend.Limits` | M2 done, live: 413, 429, TCP close |
 | HPX-16 Logs to syslog, standard or JSON | `Global.Log` | M2 done, live: JSON over UDP, no query strings |
 | HPX-17 IPv6 binds and servers | `[addr]:port` everywhere | M2 done, live |
+| HPX-18 Timeouts per frontend and backend | `Frontend.ClientTimeout`, `Backend.ServerTimeout`, `Backend.ConnectTimeout` | v0.2.0, live: 504 after the server timeout |

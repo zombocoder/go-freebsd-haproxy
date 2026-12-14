@@ -38,7 +38,7 @@ func sample() *Config {
 				AllowedSources: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")},
 			},
 			{
-				Name: "tcp", Mode: ModeTCP,
+				Name: "tcp", Mode: ModeTCP, ClientTimeout: Duration(time.Minute),
 				Binds:          []Bind{{Address: ap("127.0.0.1:9000")}},
 				DefaultBackend: "tcp-a",
 				MaxConn:        100,
@@ -69,7 +69,7 @@ func sample() *Config {
 				Health:  &HealthCheck{Type: CheckHTTP, Path: "/health", Interval: Duration(time.Second)},
 			},
 			{
-				Name: "b", Mode: ModeHTTP, Balance: BalanceLeastConn,
+				Name: "b", Mode: ModeHTTP, Balance: BalanceLeastConn, ServerTimeout: Duration(45 * time.Second), ConnectTimeout: Duration(3 * time.Second),
 				Servers: []Server{
 					{Name: "b1", Address: ap("127.0.0.12:8081"), Weight: 10},
 					{Name: "b2", Address: ap("127.0.0.17:8081"), State: StateMaint},

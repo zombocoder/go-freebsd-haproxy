@@ -208,6 +208,9 @@ func renderFrontend(w *writer, f *Frontend, g *Global) {
 	if f.MaxConn > 0 {
 		w.f("maxconn %d", f.MaxConn)
 	}
+	if f.ClientTimeout > 0 {
+		w.f("timeout client %s", ms(f.ClientTimeout, 0))
+	}
 	renderLog(w, g, f.Mode)
 	l := f.Limits
 	if l != nil && l.SessionRate > 0 {
@@ -316,6 +319,12 @@ func renderBackend(w *writer, b *Backend) {
 	w.line("backend " + b.Name)
 	w.f("mode %s", b.Mode)
 	w.f("balance %s", or(b.Balance, BalanceRoundRobin))
+	if b.ConnectTimeout > 0 {
+		w.f("timeout connect %s", ms(b.ConnectTimeout, 0))
+	}
+	if b.ServerTimeout > 0 {
+		w.f("timeout server %s", ms(b.ServerTimeout, 0))
+	}
 	if h := b.Health; h != nil {
 		if h.Type == CheckHTTP {
 			w.directive("option httpchk")

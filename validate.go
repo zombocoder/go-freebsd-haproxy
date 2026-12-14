@@ -264,6 +264,7 @@ func (v *validator) frontend(at string, f *Frontend, backends map[string]*Backen
 		v.add(at+".trust_forwarded", "only for mode http")
 	}
 	v.count(at+".max_conn", f.MaxConn, 1<<22)
+	v.duration(at+".client_timeout", f.ClientTimeout)
 	if f.Limits != nil {
 		v.limits(at+".limits", f.Mode, f.Limits)
 	}
@@ -335,6 +336,8 @@ func (v *validator) frontend(at string, f *Frontend, backends map[string]*Backen
 }
 
 func (v *validator) backend(at string, b *Backend) {
+	v.duration(at+".server_timeout", b.ServerTimeout)
+	v.duration(at+".connect_timeout", b.ConnectTimeout)
 	v.mode(at+".mode", b.Mode)
 	switch b.Balance {
 	case "", BalanceRoundRobin, BalanceLeastConn, BalanceSource:

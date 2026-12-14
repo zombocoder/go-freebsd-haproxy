@@ -33,6 +33,9 @@ func TestValidateRefuses(t *testing.T) {
 		{"exempt host bits", func(c *Config) {
 			c.Frontends[3].Limits.Exempt = []netip.Prefix{netip.MustParsePrefix("10.30.0.1/24")}
 		}, "frontends[3].limits.exempt[0]"},
+		{"negative client timeout", func(c *Config) { c.Frontends[2].ClientTimeout = -1 }, "frontends[2].client_timeout"},
+		{"server timeout too long", func(c *Config) { c.Backends[1].ServerTimeout = Duration(25 * time.Hour) }, "backends[1].server_timeout"},
+		{"connect timeout not ms", func(c *Config) { c.Backends[1].ConnectTimeout = Duration(1500 * time.Microsecond) }, "backends[1].connect_timeout"},
 		{"no user", func(c *Config) { c.Global.User = "" }, "global.user"},
 		{"no runtime socket", func(c *Config) { c.Global.RuntimeSocket = "" }, "global.runtime_socket"},
 		{"relative socket", func(c *Config) { c.Global.RuntimeSocket = "run/h.sock" }, "global.runtime_socket"},

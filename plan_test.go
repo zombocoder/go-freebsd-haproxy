@@ -301,3 +301,21 @@ func TestRuntimeServers(t *testing.T) {
 		t.Errorf("commands\n%s", strings.Join(got, "\n"))
 	}
 }
+
+// A timeout lives outside the server lines: changing it reloads.
+func TestTimeoutChangeReloads(t *testing.T) {
+	a := sample()
+	b := sample()
+	b.Backends[1].ServerTimeout = Duration(50 * time.Second)
+	ra, err := Render(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rb, err := Render(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := planChange(ra.Text, rb.Text); p.Method != MethodReload {
+		t.Fatalf("%+v", p)
+	}
+}

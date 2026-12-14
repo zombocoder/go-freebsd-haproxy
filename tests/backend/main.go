@@ -4,6 +4,7 @@
 //	/health   200, or 503 while the file named by -down exists
 //	/slow     streams one line every 100 ms for -slow duration
 //	/echo     the request body length as the server decoded it
+//	/delay    answers after ?for= (a Go duration)
 //
 // With -raw it instead records each connection's raw bytes to -log and
 // answers 200, to see exactly what a proxy forwards.
@@ -74,6 +75,11 @@ func main() {
 			time.Sleep(100 * time.Millisecond)
 		}
 		io.WriteString(w, "done\n")
+	})
+	mux.HandleFunc("/delay", func(w http.ResponseWriter, r *http.Request) {
+		d, _ := time.ParseDuration(r.URL.Query().Get("for"))
+		time.Sleep(d)
+		fmt.Fprintf(w, "backend=%s delayed=%s\n", *id, d)
 	})
 	mux.HandleFunc("/echo", func(w http.ResponseWriter, r *http.Request) {
 		b, err := io.ReadAll(r.Body)

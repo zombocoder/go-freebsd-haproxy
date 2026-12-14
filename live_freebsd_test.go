@@ -105,6 +105,15 @@ func TestLive(t *testing.T) {
 	}
 	ok("started from the rendered model; activating it again changes nothing")
 
+	// Per-proxy timeouts: the backend's server timeout, not the default.
+	if got := get(t, "http://127.0.0.1:8096/delay?for=2s", "t.test", nil); !strings.HasPrefix(got, "504") {
+		t.Errorf("server timeout 1s, answer after 2s: %q", firstLine(got))
+	}
+	if got := get(t, "http://127.0.0.1:8096/delay?for=100ms", "t.test", nil); !strings.Contains(got, "backend=a ") {
+		t.Errorf("answer within the timeout: %q", firstLine(got))
+	}
+	ok("per-proxy timeouts: 504 after the backend's 1s server timeout")
+
 	// Routing: host without port and case, exact before prefix, refusal.
 	for _, c := range []struct{ host, path, want string }{
 		{"a.test", "/whoami", "backend=a "},
@@ -426,11 +435,15 @@ func liveConfig(lab, dir string) *Config {
 		Backend{Name: "tlsunknown", Mode: ModeHTTP, Servers: []Server{{Name: "s", Address: ap("127.0.0.15:8444")}},
 			TLS: &ServerTLS{CAFile: ca, ServerName: "backend.test"}},
 		Backend{Name: "raw", Mode: ModeHTTP, Servers: []Server{{Name: "s", Address: ap("127.0.0.16:8081")}}},
+		Backend{Name: "slow", Mode: ModeHTTP, Servers: []Server{{Name: "s", Address: ap("127.0.0.11:8081")}},
+			ServerTimeout: Duration(time.Second), ConnectTimeout: Duration(time.Second)},
 	)
 	c.Frontends = append(c.Frontends,
 		Frontend{Name: "upwrong", Mode: ModeHTTP, Binds: []Bind{{Address: ap("127.0.0.1:8092")}}, DefaultBackend: "tlswrong"},
 		Frontend{Name: "upunknown", Mode: ModeHTTP, Binds: []Bind{{Address: ap("127.0.0.1:8093")}}, DefaultBackend: "tlsunknown"},
 		Frontend{Name: "rawfe", Mode: ModeHTTP, Binds: []Bind{{Address: ap("127.0.0.1:8095")}}, DefaultBackend: "raw"},
+		Frontend{Name: "timeouts", Mode: ModeHTTP, Binds: []Bind{{Address: ap("127.0.0.1:8096")}}, DefaultBackend: "slow",
+			ClientTimeout: Duration(5 * time.Second)},
 	)
 	return c
 }

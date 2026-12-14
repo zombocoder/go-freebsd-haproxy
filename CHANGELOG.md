@@ -6,6 +6,18 @@ the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-14
+
+### Added
+
+- Per-proxy timeouts: `Frontend.ClientTimeout` (`timeout client`) and
+  `Backend.ServerTimeout` and `Backend.ConnectTimeout` (`timeout server`,
+  `timeout connect`) override the `Defaults` for one frontend or backend.
+  Zero keeps the default; validated like the defaults (whole
+  milliseconds, at most 24h). A changed timeout is activated by reload.
+  Live-tested on FreeBSD 15.1 with HAProxy 3.4.4: a backend answering
+  after 2s behind a 1s server timeout gives 504.
+
 ## [0.1.0] - 2026-12-13
 
 First release: milestones 1 and 2. Supports HAProxy 2.7 and later on
@@ -66,5 +78,6 @@ at release time). Built for arm64.
   refused check, refused reload, restore, JSON logs, limits, IPv6,
   servers changed without a reload, certificate replacement.
 
-[Unreleased]: https://github.com/zombocoder/go-freebsd-haproxy/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/zombocoder/go-freebsd-haproxy/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/zombocoder/go-freebsd-haproxy/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/zombocoder/go-freebsd-haproxy/releases/tag/v0.1.0
